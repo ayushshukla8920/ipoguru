@@ -118,27 +118,78 @@ app.get("/api/ipos/:slug", async (req, res) => {
         res.status(500).json({ success: false, error: "Failed to fetch IPO details" });
     }
 });
+
 app.post("/api/auth/signup", async (req, res) => {
     try {
         const { phone, pin } = req.body;
-        if (!phone || !pin) {
-            return res.status(400).json({ success: false, error: "Phone and PIN are required" });
+
+        // Check required fields and their data types
+        if (
+            typeof phone !== "string" ||
+            typeof pin !== "string" ||
+            !phone.trim() ||
+            !pin
+        ) {
+            return res.status(400).json({
+                success: false,
+                error: "Phone and PIN are required"
+            });
         }
-        if (pin.length !== 4 || !/^\d{4}$/.test(pin)) {
-            return res.status(400).json({ success: false, error: "PIN must be exactly 4 digits" });
+
+        const cleanPhone = phone.trim();
+
+        // Validate phone number
+        if (!/^\d{10}$/.test(cleanPhone)) {
+            return res.status(400).json({
+                success: false,
+                error: "Please enter a valid 10-digit phone number"
+            });
         }
-        const existingUser = await User.findOne({ phone });
+
+        // Validate PIN
+        if (!/^\d{4}$/.test(pin)) {
+            return res.status(400).json({
+                success: false,
+                error: "PIN must be exactly 4 digits"
+            });
+        }
+
+        // Check existing account
+        const existingUser = await User.findOne({
+            phone: cleanPhone
+        });
+
         if (existingUser) {
-            return res.status(400).json({ success: false, error: "Phone number already registered" });
+            return res.status(400).json({
+                success: false,
+                error: "Phone number already registered"
+            });
         }
+
+        // Hash PIN before saving
         const hashedPin = await bcrypt.hash(pin, 10);
-        const user = await User.create({ phone, pin: hashedPin, panCards: [] });
-        res.json({ success: true, message: "Account created successfully" });
+
+        await User.create({
+            phone: cleanPhone,
+            pin: hashedPin,
+            panCards: []
+        });
+
+        return res.status(201).json({
+            success: true,
+            message: "Account created successfully"
+        });
+
     } catch (err) {
-        console.error(err);
-        res.status(500).json({ success: false, error: "Failed to create account" });
+        console.error("Signup Error:", err);
+
+        return res.status(500).json({
+            success: false,
+            error: "Failed to create account"
+        });
     }
 });
+
 app.post("/api/auth/login", async (req, res) => {
     try {
         const { phone, pin } = req.body;
